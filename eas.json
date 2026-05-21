@@ -1,17 +1,14 @@
 {
-  "expo": {
-    "name": "App.Jeptz",
-    "slug": "mobile-app",
-    "version": "1.0.0",
-    "android": {
-      "package": "com.jeptahz.mobileapp",
-      "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+  "build": {
+    "preview": {
+      "android": {
+        "buildType": "apk"
       }
     },
-    "ios": {
-      "bundleIdentifier": "com.jeptahz.mobileapp"
+    "production": {
+      "android": {
+        "buildType": "app-bundle"
+      }
     }
   }
 }

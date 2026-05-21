@@ -1,11 +1,11 @@
 // ============================================================
-//  App.js — Root Shell
-//  XP progress bar header · Animated undo toast · Sleek nav
+//  App.js — Pure Momentum Streak Tracker Engine
+//  Friction-free logging · Active Burnout Defenses · Custom Presets
 // ============================================================
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet,
-  Animated, Easing, Alert, StatusBar, Platform
+  Animated, Easing, StatusBar, Alert, ImageBackground
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
@@ -15,67 +15,58 @@ import TaskScreen     from './screens/TaskScreen';
 import CalendarScreen from './screens/CalendarScreen';
 import DocsScreen     from './screens/DocsScreen';
 import LearningScreen from './screens/LearningScreen';
+import SettingsScreen from './screens/SettingsScreen';
 import { requestNotificationPermissions } from './services/notificationService';
 import { COLORS, FONTS, RADIUS, SPACING } from './utils/theme';
 
-// ── Nav config ────────────────────────────────────────────────
 const TABS = [
   { id: 'Tasks',    icon: '▣',  label: 'Tasks'    },
   { id: 'Calendar', icon: '◫',  label: 'Calendar' },
   { id: 'Docs',     icon: '◈',  label: 'Docs'     },
   { id: 'Learn',    icon: '◉',  label: 'Learn'    },
+  { id: 'Settings', icon: '⚙',  label: 'Settings' },
 ];
-
-// ── Level title map ───────────────────────────────────────────
-const LEVEL_TITLES = {
-  1: 'Syntax Novice',   2: 'Code Apprentice',
-  3: 'Logic Builder',   4: 'UI Crafter',
-  5: 'UI Architect',    6: 'System Designer',
-  7: 'Senior Engineer', 8: 'Tech Lead',
-  9: 'Staff Engineer', 10: 'Principal Dev',
-};
 
 export default function App() {
   const [currentTab, setCurrentTab] = useState('Tasks');
   const [tasks,      setTasks]      = useState([]);
-  const [xp,         setXp]         = useState(0);
-  const [level,      setLevel]      = useState(1);
   const [streak,     setStreak]     = useState(1);
+  const [freezes,    setFreezes]    = useState(3); // Structural backup to protect psychological momentum
   const [undoItem,   setUndoItem]   = useState(null);
+  const [bgImage,    setBgImage]    = useState(null);
+  
+  const [accentColor, setAccentColor] = useState('#10B981'); // Focused Emerald
+  const [bgColor,     setBgColor]     = useState('#040907');
 
   const toastAnim   = useRef(new Animated.Value(120)).current;
-  const xpBarAnim   = useRef(new Animated.Value(0)).current;
   const toastTimer  = useRef(null);
 
-  // Animate XP bar whenever xp changes
-  useEffect(() => {
-    Animated.spring(xpBarAnim, {
-      toValue: xp / 100,
-      useNativeDriver: false,
-      tension: 60,
-      friction: 8,
-    }).start();
-  }, [xp]);
+  const isLightTheme = bgColor === '#dfd3d3' || bgColor === '#F0F2F5' || bgColor === '#F9F9F9';
 
   useEffect(() => {
     requestNotificationPermissions();
     loadState();
   }, []);
 
-  // ── Persistence ────────────────────────────────────────────
   const loadState = async () => {
     try {
-      const [t, x, l, s] = await Promise.all([
+      const [t, s, f, img, theme, bg] = await Promise.all([
         AsyncStorage.getItem('@user_tasks'),
-        AsyncStorage.getItem('@user_xp'),
-        AsyncStorage.getItem('@user_level'),
         AsyncStorage.getItem('@user_streak'),
+        AsyncStorage.getItem('@user_freezes'),
+        AsyncStorage.getItem('@user_bg_image'),
+        AsyncStorage.getItem('@user_accent_color'),
+        AsyncStorage.getItem('@user_bg_color'),
       ]);
       if (t) setTasks(JSON.parse(t));
-      if (x) setXp(parseInt(x, 10));
-      if (l) setLevel(parseInt(l, 10));
       if (s) setStreak(parseInt(s, 10));
-    } catch (e) { /* silent fail */ }
+      if (f) setFreezes(parseInt(f, 10));
+      if (img) setBgImage(img);
+      if (theme) setAccentColor(theme);
+      if (bg) setBgColor(bg);
+    } catch (e) {
+      console.error('Error loading core momentum parameters:', e);
+    }
   };
 
   const saveTasks = async (newTasks) => {
@@ -83,38 +74,38 @@ export default function App() {
     await AsyncStorage.setItem('@user_tasks', JSON.stringify(newTasks));
   };
 
-  // ── XP Engine ──────────────────────────────────────────────
-  const triggerXpGain = async (amount) => {
-    let newXp  = xp + amount;
-    let newLvl = level;
-    if (newXp >= 100) {
-      newXp -= 100;
-      newLvl += 1;
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert('🎉 Level Up!', `You are now ${LEVEL_TITLES[newLvl] || 'Elite Developer'}!`);
-    } else {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  // Burnout Mitigation Mechanic: Use structural buffer to keep momentum chain alive
+  const handleUseFreeze = async () => {
+    if (freezes <= 0) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert('No Freezes Available', 'Complete more task sequences to replenish your structural shields.');
+      return;
     }
-    setXp(newXp);
-    setLevel(newLvl);
-    await AsyncStorage.multiSet([
-      ['@user_xp',    newXp.toString()],
-      ['@user_level', newLvl.toString()],
-    ]);
+    
+    const nextFreezes = freezes - 1;
+    setFreezes(nextFreezes);
+    await AsyncStorage.setItem('@user_freezes', nextFreezes.toString());
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    Alert.alert('Streak Frozen ❄️', 'Grace period applied. Your momentum chain is secure for today.');
   };
 
-  // ── Task Complete ──────────────────────────────────────────
+  // One-Tap Completion Engine: Calculates contextual success immediately on selection
   const toggleTaskComplete = async (id) => {
     const updated = tasks.map(t => {
       if (t.id !== id) return t;
-      const done = !t.completed;
-      if (done) triggerXpGain(15);
-      return { ...t, completed: done };
+      const willBeCompleted = !t.completed;
+      
+      if (willBeCompleted) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      } else {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      }
+      return { ...t, completed: willBeCompleted };
     });
+    
     await saveTasks(updated);
   };
 
-  // ── Undo Toast ────────────────────────────────────────────
   const triggerUndoToast = (item, type) => {
     setUndoItem({ item, type });
     if (toastTimer.current) clearTimeout(toastTimer.current);
@@ -137,175 +128,160 @@ export default function App() {
     dismissToast();
   };
 
-  // ── Render ────────────────────────────────────────────────
+  const handleThemeChange = async (themeData) => {
+    if (themeData.type === 'color' && themeData.theme) {
+      setAccentColor(themeData.theme.accent);
+      setBgColor(themeData.theme.bg);
+      await AsyncStorage.multiSet([
+        ['@user_accent_color', themeData.theme.accent],
+        ['@user_bg_color', themeData.theme.bg]
+      ]);
+    } else if (themeData.type === 'image') {
+      setBgImage(themeData.image);
+    }
+  };
+
   const renderScreen = () => {
+    const currentTheme = { bg: 'transparent', accent: accentColor, isLight: isLightTheme };
+
     switch (currentTab) {
       case 'Tasks':
         return <TaskScreen tasks={tasks} onSaveTasks={saveTasks}
-                  triggerXp={triggerXpGain} triggerUndo={triggerUndoToast}
-                  onToggleComplete={toggleTaskComplete} />;
+                  triggerUndo={triggerUndoToast} onToggleComplete={toggleTaskComplete} theme={currentTheme} />;
       case 'Calendar':
         return <CalendarScreen tasks={tasks} onSaveTasks={saveTasks}
-                  triggerUndo={triggerUndoToast} onToggleComplete={toggleTaskComplete} />;
+                  triggerUndo={triggerUndoToast} onToggleComplete={toggleTaskComplete} theme={currentTheme} />;
       case 'Docs':
-        return <DocsScreen triggerXp={triggerXpGain} triggerUndo={triggerUndoToast} />;
+        return <DocsScreen triggerUndo={triggerUndoToast} theme={currentTheme} />;
       case 'Learn':
-        return <LearningScreen />;
+        return <LearningScreen theme={currentTheme} />;
+      case 'Settings':
+        return <SettingsScreen onThemeChange={handleThemeChange} theme={{ bg: bgColor, accent: accentColor }} />;
       default:
         return null;
     }
   };
 
-  const xpBarWidth = xpBarAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0%', '100%'],
-  });
+  const renderHUD = () => {
+    return (
+      <View style={[s.hud, isLightTheme && s.hudLight]}>
+        <View style={s.hudLeft}>
+          <Text style={[s.hudTitle, isLightTheme && s.textLightMode]}>STREAK CONTROL</Text>
+        </View>
+
+        <View style={s.defenseContainer}>
+          <TouchableOpacity 
+            style={[s.freezeButton, { borderColor: accentColor + '40' }]} 
+            onPress={handleUseFreeze}
+            activeOpacity={0.7}
+          >
+            <Text style={s.freezeText}>❄️ {freezes} Freezes</Text>
+          </TouchableOpacity>
+
+          <View style={[s.streakBadge, { borderColor: accentColor + '30' }, isLightTheme && s.streakBadgeLight]}>
+            <Text style={[s.streakLabel, isLightTheme && s.textLightMode]}>🔥 CHAIN</Text>
+            <Text style={[s.streakNum, { color: accentColor }]}>{streak} Days</Text>
+          </View>
+        </View>
+      </View>
+    );
+  };
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={s.root} edges={['top', 'left', 'right', 'bottom']}>
-        <StatusBar barStyle="light-content" backgroundColor={COLORS.bg1} />
+      <View style={[s.root, { backgroundColor: bgColor }]}>
+        <StatusBar barStyle={isLightTheme ? "dark-content" : "light-content"} backgroundColor={bgColor} />
 
-        {/* ── HUD Header ─────────────────────────────────── */}
-        <View style={s.hud}>
-          <View style={s.hudLeft}>
-            <Text style={s.hudLevel}>LV.{level}</Text>
-            <Text style={s.hudTitle}>{LEVEL_TITLES[level] || 'Elite Dev'}</Text>
-          </View>
+        {bgImage && (
+          <ImageBackground source={{ uri: bgImage }} style={StyleSheet.absoluteFillObject} resizeMode="cover">
+            <View style={[s.bgOverlay, { backgroundColor: isLightTheme ? 'rgba(255,255,255,0.45)' : 'rgba(4,9,7,0.65)' }]} />
+          </ImageBackground>
+        )}
 
-          {/* XP Bar */}
-          <View style={s.xpContainer}>
-            <View style={s.xpTrack}>
-              <Animated.View style={[s.xpFill, { width: xpBarWidth }]} />
-            </View>
-            <Text style={s.xpLabel}>{xp} / 100 XP</Text>
-          </View>
+        <SafeAreaView style={s.layoutContainer} edges={['top', 'left', 'right']}>
+          {renderHUD()}
+          <View style={s.content}>{renderScreen()}</View>
+        </SafeAreaView>
 
-          <View style={s.streakBadge}>
-            <Text style={s.streakFire}>🔥</Text>
-            <Text style={s.streakNum}>{streak}</Text>
-          </View>
-        </View>
-
-        {/* ── Screen ─────────────────────────────────────── */}
-        <View style={s.content}>{renderScreen()}</View>
-
-        {/* ── Undo Toast ─────────────────────────────────── */}
         {undoItem && (
           <Animated.View style={[s.toast, { transform: [{ translateY: toastAnim }] }]}>
             <View style={s.toastDot} />
             <Text style={s.toastMsg}>Item removed</Text>
-            <TouchableOpacity onPress={handleUndo} style={s.undoBtn}>
+            <TouchableOpacity onPress={handleUndo} style={[s.undoBtn, { backgroundColor: accentColor }]}>
               <Text style={s.undoText}>UNDO</Text>
             </TouchableOpacity>
           </Animated.View>
         )}
 
-        {/* ── Nav Bar ────────────────────────────────────── */}
-        <View style={s.nav}>
-          {TABS.map(({ id, icon, label }) => {
-            const active = currentTab === id;
-            return (
-              <TouchableOpacity
-                key={id}
-                style={s.navItem}
-                onPress={() => {
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  setCurrentTab(id);
-                }}
-              >
-                {/* Active indicator pill */}
-                {active && <View style={s.navPill} />}
-                <Text style={[s.navIcon, active && s.navIconActive]}>{icon}</Text>
-                <Text style={[s.navLabel, active && s.navLabelActive]}>{label}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      </SafeAreaView>
+        <SafeAreaView edges={['bottom']} style={[s.navOuter, isLightTheme && s.navOuterLight]}>
+          <View style={s.nav}>
+            {TABS.map(({ id, icon, label }) => {
+              const active = currentTab === id;
+              return (
+                <TouchableOpacity
+                  key={id}
+                  style={s.navItem}
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    setCurrentTab(id);
+                  }}
+                >
+                  {active && <View style={[s.navPill, { backgroundColor: accentColor }]} />}
+                  <Text style={[s.navIcon, active ? { color: accentColor } : (isLightTheme && s.navIconLight)]}>{icon}</Text>
+                  <Text style={[s.navLabel, active ? { color: accentColor } : (isLightTheme && s.navLabelLight)]}>{label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </SafeAreaView>
+      </View>
     </SafeAreaProvider>
   );
 }
 
 const s = StyleSheet.create({
-  root:    { flex: 1, backgroundColor: COLORS.bg1 },
-
-  // HUD
+  root: { flex: 1 },
+  layoutContainer: { flex: 1, zIndex: 5 },
+  bgOverlay: { ...StyleSheet.absoluteFillObject },
   hud: {
-    flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm + 2,
-    backgroundColor: COLORS.bg2,
-    borderBottomWidth: 1, borderBottomColor: COLORS.border0,
-    gap: SPACING.sm,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: SPACING.lg, paddingVertical: SPACING.md,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.06)', zIndex: 10,
   },
-  hudLeft:  { alignItems: 'flex-start', minWidth: 60 },
-  hudLevel: { color: COLORS.cyan, fontSize: FONTS.sm, fontWeight: FONTS.black, letterSpacing: 1 },
-  hudTitle: { color: COLORS.text1, fontSize: 9, fontWeight: FONTS.medium, letterSpacing: 0.5, marginTop: 1 },
-
-  xpContainer: { flex: 1, gap: 3 },
-  xpTrack: {
-    height: 5, backgroundColor: COLORS.bg4,
-    borderRadius: RADIUS.full, overflow: 'hidden',
+  hudLight: {
+    backgroundColor: 'rgba(255,255,255,0.85)',
+    borderBottomWidth: 1, borderBottomColor: 'rgba(0,0,0,0.08)'
   },
-  xpFill: {
-    height: '100%', borderRadius: RADIUS.full,
-    backgroundColor: COLORS.cyan,
-    // Subtle glow via shadow
-    shadowColor: COLORS.cyan, shadowOpacity: 0.9,
-    shadowRadius: 4, shadowOffset: { width: 0, height: 0 },
-  },
-  xpLabel: { color: COLORS.text2, fontSize: 9, fontWeight: FONTS.semi, letterSpacing: 0.3 },
-
-  streakBadge: {
-    flexDirection: 'row', alignItems: 'center', gap: 3,
-    backgroundColor: COLORS.amberDim,
-    borderWidth: 1, borderColor: COLORS.amber + '50',
-    paddingHorizontal: SPACING.sm, paddingVertical: 4,
-    borderRadius: RADIUS.full,
-  },
-  streakFire: { fontSize: 11 },
-  streakNum:  { color: COLORS.amber, fontSize: FONTS.sm, fontWeight: FONTS.black },
-
-  content: { flex: 1 },
-
-  // Undo toast
+  hudLeft:  { flex: 1 }, 
+  hudTitle: { color: COLORS.text1, fontSize: 13, fontWeight: '900', letterSpacing: 0.8 },
+  textLightMode: { color: '#1F2937' },
+  defenseContainer: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  freezeButton: { backgroundColor: 'rgba(56,189,248,0.1)', borderWidth: 1, paddingHorizontal: 10, paddingVertical: 6, borderRadius: RADIUS.md },
+  freezeText: { color: '#38BDF8', fontSize: 11, fontWeight: '700' },
+  streakBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.2)', borderWidth: 1, paddingHorizontal: SPACING.md, paddingVertical: 6, borderRadius: RADIUS.full },
+  streakBadgeLight: { backgroundColor: 'rgba(0,0,0,0.04)', borderColor: 'rgba(0,0,0,0.08)' },
+  streakLabel: { color: '#FFFFFF', fontSize: 10, fontWeight: '900', letterSpacing: 0.4 },
+  streakNum:  { fontSize: FONTS.base, fontWeight: FONTS.black },
+  content: { flex: 1, zIndex: 5 },
   toast: {
     position: 'absolute', bottom: 78, left: SPACING.lg, right: SPACING.lg,
     flexDirection: 'row', alignItems: 'center', gap: SPACING.sm,
-    backgroundColor: COLORS.bg3, borderRadius: RADIUS.lg,
-    borderWidth: 1, borderColor: COLORS.border1,
+    backgroundColor: '#1E1F29', borderRadius: RADIUS.lg, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
     paddingVertical: SPACING.sm + 2, paddingHorizontal: SPACING.md,
-    shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 }, elevation: 10,
+    shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 10, zIndex: 20,
   },
-  toastDot: {
-    width: 7, height: 7, borderRadius: RADIUS.full,
-    backgroundColor: COLORS.amber,
-  },
-  toastMsg: { flex: 1, color: COLORS.text0, fontSize: FONTS.sm, fontWeight: FONTS.medium },
-  undoBtn: {
-    backgroundColor: COLORS.cyan, borderRadius: RADIUS.sm,
-    paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs + 2,
-  },
-  undoText: { color: COLORS.textInvert, fontSize: FONTS.xs, fontWeight: FONTS.black, letterSpacing: 0.8 },
-
-  // Nav
-  nav: {
-    flexDirection: 'row', height: 62,
-    backgroundColor: COLORS.bg2,
-    borderTopWidth: 1, borderTopColor: COLORS.border0,
-    paddingBottom: Platform.OS === 'ios' ? 8 : 0,
-  },
-  navItem:       { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 },
-  navPill: {
-    position: 'absolute', top: 0,
-    width: 28, height: 2, borderRadius: RADIUS.full,
-    backgroundColor: COLORS.cyan,
-    shadowColor: COLORS.cyan, shadowOpacity: 1,
-    shadowRadius: 6, shadowOffset: { width: 0, height: 0 },
-  },
-  navIcon:       { fontSize: 17, color: COLORS.text2 },
-  navIconActive: { color: COLORS.cyan },
-  navLabel:      { fontSize: FONTS.xs, fontWeight: FONTS.semi, color: COLORS.text2, letterSpacing: 0.3 },
-  navLabelActive:{ color: COLORS.cyan, fontWeight: FONTS.black },
+  toastDot: { width: 7, height: 7, borderRadius: RADIUS.full, backgroundColor: '#FB923C' },
+  toastMsg: { flex: 1, color: '#FFFFFF', fontSize: FONTS.sm, fontWeight: FONTS.medium },
+  undoBtn: { borderRadius: RADIUS.sm, paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs + 2 },
+  undoText: { color: '#FFFFFF', fontSize: FONTS.xs, fontWeight: FONTS.black, letterSpacing: 0.8 },
+  navOuter: { backgroundColor: '#0A0F1D', borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.05)', zIndex: 25 },
+  navOuterLight: { backgroundColor: '#FAFAFA', borderTopWidth: 1, borderTopColor: 'rgba(0,0,0,0.06)' },
+  nav: { flexDirection: 'row', height: 60, alignItems: 'center' },
+  navItem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, height: '100%' },
+  navPill: { position: 'absolute', top: 0, width: 28, height: 2, borderRadius: RADIUS.full },
+  navIcon:  { fontSize: 17, color: '#6B7280' },
+  navIconLight: { color: '#9CA3AF' },
+  navLabel: { fontSize: FONTS.xs, fontWeight: FONTS.semi, color: '#6B7280', letterSpacing: 0.3 },
+  navLabelLight: { color: '#9CA3AF' }
 });

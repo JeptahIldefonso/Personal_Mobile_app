@@ -1,6 +1,6 @@
 // ============================================================
-//  DocsScreen.js — Engineering Journal
-//  Folder tabs · Search filter · Polished entry cards
+//  DocsScreen.js — Continuous Consistency Logs
+//  Visual validation history cards & category organization
 // ============================================================
 import React, { useState, useEffect } from 'react';
 import {
@@ -13,10 +13,10 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
 import { COLORS, FONTS, RADIUS, SPACING } from '../utils/theme';
 
-const DEFAULT_FOLDERS = ['School Projects', 'Art & Layouts', 'Code Snippets'];
+const DEFAULT_FOLDERS = ['Routine Assets', 'Progress Shots', 'Execution Notes'];
 const W = Dimensions.get('window').width;
 
-export default function DocsScreen({ triggerXp, triggerUndo }) {
+export default function DocsScreen({ triggerUndo }) {
   const [folders,       setFolders]       = useState(DEFAULT_FOLDERS);
   const [activeFolder,  setActiveFolder]  = useState(DEFAULT_FOLDERS[0]);
   const [documents,     setDocuments]     = useState([]);
@@ -27,353 +27,246 @@ export default function DocsScreen({ triggerXp, triggerUndo }) {
   const [folderModal,   setFolderModal]   = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
 
-  useEffect(() => { loadData(); }, []);
+  useEffect(() => {
+    loadDocs();
+  }, []);
 
-  const loadData = async () => {
-    const [f, d] = await Promise.all([
-      AsyncStorage.getItem('@journal_folders'),
-      AsyncStorage.getItem('@journal_docs'),
-    ]);
-    if (f) setFolders(JSON.parse(f));
-    if (d) setDocuments(JSON.parse(d));
+  const loadDocs = async () => {
+    try {
+      const stored = await AsyncStorage.getItem('@user_docs');
+      const storedFolders = await AsyncStorage.getItem('@user_doc_folders');
+      if (stored) setDocuments(JSON.parse(stored));
+      if (storedFolders) setFolders(JSON.parse(storedFolders));
+    } catch (e) {
+      console.error(e);
+    }
   };
 
-  const persist = async (f, d) => {
-    const ops = [];
-    if (f) ops.push(['@journal_folders', JSON.stringify(f)]);
-    if (d) ops.push(['@journal_docs',    JSON.stringify(d)]);
-    await AsyncStorage.multiSet(ops);
+  const saveDocs = async (newDocs) => {
+    setDocuments(newDocs);
+    await AsyncStorage.setItem('@user_docs', JSON.stringify(newDocs));
   };
 
-  const pickImage = async () => {
-    const { granted } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!granted) return;
-    const r = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'], allowsEditing: true, quality: 0.8,
-    });
-    if (!r.canceled) setImgUri(r.assets[0].uri);
-  };
-
-  const saveDoc = async () => {
-    if (!docNote.trim() || !imgUri) return;
-    const entry = {
-      id: Date.now().toString(), folder: activeFolder,
-      description: docNote.trim(), imageUri: imgUri,
-      dateString: new Date().toLocaleDateString('en-PH', {
-        month: 'short', day: 'numeric', year: 'numeric'
-      }),
-    };
-    const updated = [entry, ...documents];
-    setDocuments(updated);
-    await persist(null, updated);
-    setDocNote(''); setImgUri(null); setAddModal(false);
-    triggerXp(25);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-  };
-
-  const deleteDoc = async (id) => {
-    const updated = documents.filter(d => d.id !== id);
-    setDocuments(updated);
-    await persist(null, updated);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-  };
-
-  const addFolder = async () => {
+  const handleAddFolder = async () => {
     if (!newFolderName.trim()) return;
     const updated = [...folders, newFolderName.trim()];
     setFolders(updated);
     setActiveFolder(newFolderName.trim());
-    await persist(updated, null);
-    setNewFolderName(''); setFolderModal(false);
+    setNewFolderName('');
+    setFolderModal(false);
+    await AsyncStorage.setItem('@user_doc_folders', JSON.stringify(updated));
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   };
 
-  const filtered = documents.filter(
-    d => d.folder === activeFolder &&
-    d.description.toLowerCase().includes(search.toLowerCase())
-  );
+  const pickImage = async () => {
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      quality: 0.6,
+    });
+    if (!res.canceled && res.assets && res.assets.length > 0) {
+      setImgUri(res.assets[0].uri);
+    }
+  };
+
+  const handleSave = async () => {
+    if (!docNote.trim() && !imgUri) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      return;
+    }
+    const newDoc = {
+      id: Date.now().toString(),
+      folder: activeFolder,
+      note: docNote.trim(),
+      image: imgUri,
+      timestamp: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+    };
+    const updated = [newDoc, ...documents];
+    await saveDocs(updated);
+    setDocNote('');
+    setImgUri(null);
+    setAddModal(false);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  };
+
+  const handleDelete = (doc) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const filtered = documents.filter(d => d.id !== doc.id);
+    saveDocs(filtered);
+    triggerUndo(doc, 'DOC');
+  };
+
+  const filteredDocs = documents.filter(d => {
+    const matchFolder = d.folder === activeFolder;
+    const matchSearch = d.note.toLowerCase().includes(search.toLowerCase());
+    return matchFolder && matchSearch;
+  });
 
   return (
     <View style={s.root}>
-      {/* ── Fixed top section ─────────────────────────── */}
-      <View style={s.topSection}>
-        <Text style={s.screenTitle}>Journal</Text>
-        <Text style={s.screenSub}>{filtered.length} entries in {activeFolder}</Text>
-
-        {/* Search bar */}
-        <View style={s.searchWrap}>
-          <Text style={s.searchIcon}>⌕</Text>
-          <TextInput
-            placeholder="Search notes..."
-            placeholderTextColor={COLORS.text2}
-            value={search} onChangeText={setSearch}
-            style={s.searchInput}
-          />
-          {search.length > 0 && (
-            <TouchableOpacity onPress={() => setSearch('')}>
-              <Text style={s.clearBtn}>✕</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {/* Folder tabs */}
-        <ScrollView
-          horizontal showsHorizontalScrollIndicator={false}
-          style={s.folderScroll} contentContainerStyle={s.folderContent}
-        >
+      <View style={s.folderBar}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.folderScroll}>
           {folders.map(f => {
             const active = f === activeFolder;
-            const count  = documents.filter(d => d.folder === f).length;
             return (
-              <TouchableOpacity
-                key={f}
-                style={[s.folderTab, active && s.folderTabActive]}
-                onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setActiveFolder(f); }}
-                activeOpacity={0.7}
-              >
-                <Text style={[s.folderText, active && s.folderTextActive]}>
-                  {f}
-                </Text>
-                {count > 0 && (
-                  <View style={[s.folderCount, active && s.folderCountActive]}>
-                    <Text style={[s.folderCountText, active && { color: COLORS.textInvert }]}>{count}</Text>
-                  </View>
-                )}
+              <TouchableOpacity key={f} style={[s.folderTab, active && s.folderTabActive]} onPress={() => setActiveFolder(f)}>
+                <Text style={[s.folderText, active && s.folderTextActive]}>{f}</Text>
               </TouchableOpacity>
             );
           })}
           <TouchableOpacity style={s.addFolderBtn} onPress={() => setFolderModal(true)}>
-            <Text style={s.addFolderText}>+ Folder</Text>
+            <Text style={s.addFolderIcon}>＋</Text>
           </TouchableOpacity>
         </ScrollView>
       </View>
 
-      {/* ── Entry list ────────────────────────────────── */}
       <FlatList
-        data={filtered}
-        keyExtractor={i => i.id}
+        data={filteredDocs}
+        keyExtractor={item => item.id}
         contentContainerStyle={s.listContent}
-        showsVerticalScrollIndicator={false}
-        ListEmptyComponent={
-          <View style={s.empty}>
-            <Text style={s.emptyIcon}>◈</Text>
-            <Text style={s.emptyTitle}>No entries yet</Text>
-            <Text style={s.emptySub}>Tap "+ Log Entry" to add your first one</Text>
+        ListHeaderComponent={
+          <View style={s.headerWrap}>
+            <TextInput
+              placeholder="Search reference history..."
+              placeholderTextColor="#52635E"
+              value={search}
+              onChangeText={setSearch}
+              style={s.searchBar}
+            />
           </View>
         }
         renderItem={({ item }) => (
-          <View style={s.entryCard}>
-            <View style={s.entryHeader}>
-              <Text style={s.entryDate}>{item.dateString}</Text>
-              <TouchableOpacity onPress={() => deleteDoc(item.id)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                <Text style={s.deleteBtn}>✕</Text>
+          <View style={s.docCard}>
+            <View style={s.cardHeader}>
+              <Text style={s.cardTime}>{item.timestamp}</Text>
+              <TouchableOpacity onPress={() => handleDelete(item)} style={s.delBtn}>
+                <Text style={s.delText}>✕</Text>
               </TouchableOpacity>
             </View>
-            <Image source={{ uri: item.imageUri }} style={s.entryImg} resizeMode="cover" />
-            <Text style={s.entryNote}>{item.description}</Text>
+            {item.image && <Image source={{ uri: item.image }} style={s.cardImage} resizeMode="cover" />}
+            {item.note ? <Text style={s.cardNote}>{item.note}</Text> : null}
           </View>
         )}
+        ListEmptyComponent={
+          <View style={s.empty}>
+            <Text style={s.emptyIcon}>◈</Text>
+            <Text style={s.emptyTitle}>Log Empty</Text>
+            <Text style={s.emptySub}>Capture context notes or images to back up your streak</Text>
+          </View>
+        }
       />
 
-      {/* ── FAB ───────────────────────────────────────── */}
       <TouchableOpacity style={s.fab} onPress={() => setAddModal(true)} activeOpacity={0.85}>
-        <Text style={s.fabText}>+ Log Entry</Text>
+        <Text style={s.fabText}>＋</Text>
       </TouchableOpacity>
 
-      {/* ── Add Entry Modal ───────────────────────────── */}
-      <Modal visible={addModal} animationType="slide" transparent>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-          <View style={m.overlay}>
-            <View style={m.sheet}>
-              <View style={m.handle} />
-              <Text style={m.title}>New Entry · {activeFolder}</Text>
-
-              <TouchableOpacity style={m.imgPicker} onPress={pickImage} activeOpacity={0.8}>
-                {imgUri
-                  ? <Image source={{ uri: imgUri }} style={m.imgPreview} />
-                  : <View style={m.imgPlaceholder}>
-                      <Text style={m.imgIcon}>📸</Text>
-                      <Text style={m.imgHint}>Tap to attach screenshot or photo</Text>
-                    </View>
-                }
-              </TouchableOpacity>
-
-              <TextInput
-                placeholder="Notes, observations, references..."
-                placeholderTextColor={COLORS.text2}
-                multiline numberOfLines={4}
-                value={docNote} onChangeText={setDocNote}
-                style={m.textArea}
-              />
-
-              <View style={m.btnRow}>
-                <TouchableOpacity style={m.cancelBtn} onPress={() => { setAddModal(false); setDocNote(''); setImgUri(null); }}>
-                  <Text style={m.cancelText}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[m.saveBtn, (!docNote.trim() || !imgUri) && m.saveBtnDisabled]}
-                  onPress={saveDoc} activeOpacity={0.85}
-                >
-                  <Text style={m.saveText}>Save Entry</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
-
-      {/* ── Add Folder Modal ──────────────────────────── */}
-      <Modal visible={folderModal} animationType="fade" transparent>
-        <View style={m.overlay}>
-          <View style={[m.sheet, { paddingBottom: SPACING.lg }]}>
-            <View style={m.handle} />
-            <Text style={m.title}>New Folder</Text>
+      <Modal visible={folderModal} transparent animationType="fade">
+        <View style={s.modalOverlay}>
+          <View style={s.dialogSheet}>
+            <Text style={s.modalTitle}>New Tracking Context</Text>
             <TextInput
-              placeholder="Folder name..."
-              placeholderTextColor={COLORS.text2}
-              value={newFolderName} onChangeText={setNewFolderName}
-              style={m.textArea}
+              placeholder="Context category label..."
+              placeholderTextColor="#52635E"
+              value={newFolderName}
+              onChangeText={setNewFolderName}
+              style={s.modalInput}
               autoFocus
             />
-            <View style={m.btnRow}>
-              <TouchableOpacity style={m.cancelBtn} onPress={() => setFolderModal(false)}>
-                <Text style={m.cancelText}>Cancel</Text>
+            <View style={s.btnRow}>
+              <TouchableOpacity style={s.cancelBtn} onPress={() => setFolderModal(false)}>
+                <Text style={s.cancelText}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={m.saveBtn} onPress={addFolder} activeOpacity={0.85}>
-                <Text style={m.saveText}>Create</Text>
+              <TouchableOpacity style={s.confirmBtn} onPress={handleAddFolder}>
+                <Text style={s.confirmText}>Create</Text>
               </TouchableOpacity>
             </View>
           </View>
         </View>
+      </Modal>
+
+      <Modal visible={addModal} animationType="slide" transparent>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={s.modalOverlay}>
+          <View style={s.fullSheet}>
+            <View style={s.sheetHandle} />
+            <Text style={s.title}>LOG ENTRY: {activeFolder.toUpperCase()}</Text>
+            
+            <TouchableOpacity style={s.imgPicker} onPress={pickImage} activeOpacity={0.75}>
+              {imgUri ? (
+                <Image source={{ uri: imgUri }} style={s.imgPreview} />
+              ) : (
+                <View style={s.imgPlaceholder}>
+                  <Text style={s.imgIcon}>📷</Text>
+                  <Text style={s.imgHint}>Attach Verification Image (Optional)</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
+            <TextInput
+              placeholder="Document execution performance, notes, or variables..."
+              placeholderTextColor="#52635E"
+              value={docNote}
+              onChangeText={setDocNote}
+              multiline
+              style={s.textArea}
+            />
+
+            <View style={s.btnRow}>
+              <TouchableOpacity style={s.cancelBtn} onPress={() => { setAddModal(false); setImgUri(null); setDocNote(''); }}>
+                <Text style={s.cancelText}>Dismiss</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={s.confirmBtn} onPress={handleSave}>
+                <Text style={s.confirmText}>Save Entry</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: COLORS.bg1 },
-
-  topSection: {
-    paddingHorizontal: SPACING.lg, paddingTop: SPACING.xl,
-    backgroundColor: COLORS.bg1,
-    borderBottomWidth: 1, borderBottomColor: COLORS.border0,
-    paddingBottom: SPACING.sm,
-  },
-  screenTitle: { color: COLORS.text0, fontSize: FONTS.xl, fontWeight: FONTS.black, letterSpacing: -0.5 },
-  screenSub:   { color: COLORS.text2, fontSize: FONTS.sm, marginTop: 2, marginBottom: SPACING.md },
-
-  // Search
-  searchWrap: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: COLORS.bg3, borderRadius: RADIUS.md,
-    borderWidth: 1, borderColor: COLORS.border1,
-    paddingHorizontal: SPACING.md, marginBottom: SPACING.md,
-    gap: SPACING.xs,
-  },
-  searchIcon:  { color: COLORS.text2, fontSize: FONTS.md },
-  searchInput: { flex: 1, color: COLORS.text0, fontSize: FONTS.sm, paddingVertical: SPACING.sm + 2 },
-  clearBtn:    { color: COLORS.text2, fontSize: FONTS.sm, padding: 4 },
-
-  // Folder tabs
-  folderScroll:  { marginBottom: SPACING.xs },
-  folderContent: { gap: SPACING.xs, paddingBottom: SPACING.sm },
-  folderTab: {
-    flexDirection: 'row', alignItems: 'center', gap: SPACING.xs,
-    backgroundColor: COLORS.bg3, borderRadius: RADIUS.full,
-    borderWidth: 1, borderColor: COLORS.border1,
-    paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs + 2,
-  },
-  folderTabActive: { backgroundColor: COLORS.cyan, borderColor: COLORS.cyan },
-  folderText:      { color: COLORS.text1, fontSize: FONTS.sm, fontWeight: FONTS.semi },
-  folderTextActive:{ color: COLORS.textInvert, fontWeight: FONTS.black },
-  folderCount: {
-    backgroundColor: COLORS.border1, borderRadius: RADIUS.full,
-    paddingHorizontal: 5, paddingVertical: 1,
-  },
-  folderCountActive: { backgroundColor: COLORS.textInvert + '30' },
-  folderCountText:   { color: COLORS.text1, fontSize: 9, fontWeight: FONTS.black },
-  addFolderBtn: {
-    borderWidth: 1, borderColor: COLORS.cyan + '50', borderStyle: 'dashed',
-    borderRadius: RADIUS.full,
-    paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs + 2,
-  },
-  addFolderText: { color: COLORS.cyan, fontSize: FONTS.sm, fontWeight: FONTS.semi },
-
-  listContent: { padding: SPACING.lg, paddingBottom: 100 },
-
-  // Entry card
-  entryCard: {
-    backgroundColor: COLORS.bg2, borderRadius: RADIUS.lg,
-    borderWidth: 1, borderColor: COLORS.border1,
-    marginBottom: SPACING.md, overflow: 'hidden',
-  },
-  entryHeader: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm,
-    borderBottomWidth: 1, borderBottomColor: COLORS.border0,
-  },
-  entryDate:   { color: COLORS.cyan, fontSize: FONTS.xs, fontWeight: FONTS.semi },
-  deleteBtn:   { color: COLORS.rose, fontSize: FONTS.sm, fontWeight: FONTS.bold, padding: 2 },
-  entryImg:    { width: '100%', height: W * 0.5 },
-  entryNote:   { color: COLORS.text0, fontSize: FONTS.sm, lineHeight: 20, padding: SPACING.md },
-
-  // FAB
-  fab: {
-    position: 'absolute', bottom: SPACING.lg, right: SPACING.lg,
-    backgroundColor: COLORS.cyan, borderRadius: RADIUS.full,
-    paddingHorizontal: SPACING.lg, paddingVertical: SPACING.sm + 3,
-    shadowColor: COLORS.cyan, shadowOpacity: 0.4,
-    shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 8,
-  },
-  fabText: { color: COLORS.textInvert, fontSize: FONTS.sm, fontWeight: FONTS.black },
-
-  // Empty
-  empty: { alignItems: 'center', paddingVertical: SPACING.xxl * 2 },
-  emptyIcon:  { fontSize: 40, color: COLORS.text2, marginBottom: SPACING.sm },
-  emptyTitle: { color: COLORS.text1, fontSize: FONTS.md, fontWeight: FONTS.semi },
-  emptySub:   { color: COLORS.text2, fontSize: FONTS.sm, marginTop: 4 },
-});
-
-const m = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(2,5,15,0.9)', justifyContent: 'flex-end' },
-  sheet: {
-    backgroundColor: COLORS.bg2, borderTopLeftRadius: RADIUS.xl + 4,
-    borderTopRightRadius: RADIUS.xl + 4, borderWidth: 1,
-    borderColor: COLORS.border1, padding: SPACING.lg, paddingTop: SPACING.md,
-  },
-  handle: {
-    width: 36, height: 4, borderRadius: RADIUS.full,
-    backgroundColor: COLORS.border1, alignSelf: 'center', marginBottom: SPACING.md,
-  },
-  title: {
-    color: COLORS.cyan, fontSize: FONTS.sm, fontWeight: FONTS.black,
-    letterSpacing: 1.2, marginBottom: SPACING.md,
-  },
-  imgPicker: {
-    height: 180, borderRadius: RADIUS.lg, overflow: 'hidden',
-    marginBottom: SPACING.md, backgroundColor: COLORS.bg3,
-    borderWidth: 1, borderColor: COLORS.border1,
-  },
+  root: { flex: 1, backgroundColor: 'transparent' },
+  folderBar: { height: 46, backgroundColor: 'rgba(0,0,0,0.3)', borderBottomWidth: 1, borderBottomColor: COLORS.border0 },
+  folderScroll: { paddingHorizontal: SPACING.md, alignItems: 'center', gap: SPACING.sm },
+  folderTab: { paddingHorizontal: SPACING.md, paddingVertical: 5, borderRadius: RADIUS.full, backgroundColor: COLORS.bg3 },
+  folderTabActive: { backgroundColor: '#FFFFFF' },
+  folderText: { color: COLORS.text2, fontSize: FONTS.xs, fontWeight: FONTS.semi },
+  folderTextActive: { color: '#000000', fontWeight: FONTS.bold },
+  addFolderBtn: { width: 26, height: 26, borderRadius: 13, backgroundColor: COLORS.bg4, alignItems: 'center', justifyContent: 'center' },
+  addFolderIcon: { color: COLORS.text2, fontSize: 12, fontWeight: '700' },
+  listContent: { paddingHorizontal: SPACING.lg, paddingBottom: 140 },
+  headerWrap: { paddingTop: SPACING.md, marginBottom: SPACING.sm },
+  searchBar: { backgroundColor: COLORS.bg2, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.border1, paddingHorizontal: SPACING.md, paddingVertical: 8, color: '#FFFFFF', fontSize: FONTS.sm },
+  docCard: { backgroundColor: COLORS.bg2, borderRadius: RADIUS.lg, borderWidth: 1, borderColor: COLORS.border1, padding: SPACING.md, marginBottom: SPACING.md, gap: SPACING.sm },
+  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  cardTime: { color: COLORS.text2, fontSize: 11, fontWeight: FONTS.medium },
+  delBtn: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
+  delText: { color: COLORS.text3, fontSize: 11 },
+  cardImage: { width: '100%', height: (W - 40) * 0.55, borderRadius: RADIUS.md, backgroundColor: COLORS.bg3 },
+  cardNote: { color: COLORS.text1, fontSize: FONTS.sm, lineHeight: 18, fontWeight: FONTS.medium },
+  empty: { alignItems: 'center', paddingVertical: 80, gap: 4 },
+  emptyIcon: { fontSize: 32, color: COLORS.border1 },
+  emptyTitle: { color: COLORS.text1, fontSize: FONTS.base, fontWeight: FONTS.bold },
+  emptySub: { color: COLORS.text3, fontSize: FONTS.xs, textAlign: 'center' },
+  fab: { position: 'absolute', bottom: 90, right: SPACING.lg, width: 50, height: 50, borderRadius: 25, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 5 },
+  fabText: { color: '#000000', fontSize: 22, fontWeight: '600', marginTop: -2 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'center', padding: SPACING.xl },
+  dialogSheet: { backgroundColor: COLORS.bg2, borderRadius: RADIUS.lg, borderWidth: 1, borderColor: COLORS.border1, padding: SPACING.lg, gap: SPACING.md },
+  modalTitle: { color: '#FFFFFF', fontSize: FONTS.base, fontWeight: FONTS.bold },
+  modalInput: { backgroundColor: COLORS.bg3, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.border1, paddingHorizontal: SPACING.md, paddingVertical: 10, color: '#FFFFFF', fontSize: FONTS.sm },
+  fullSheet: { backgroundColor: COLORS.bg2, borderTopLeftRadius: RADIUS.xl, borderTopRightRadius: RADIUS.xl, borderWidth: 1, borderColor: COLORS.border1, padding: SPACING.lg, position: 'absolute', bottom: 0, left: 0, right: 0, paddingBottom: 40 },
+  sheetHandle: { width: 36, height: 4, borderRadius: RADIUS.full, backgroundColor: COLORS.border1, alignSelf: 'center', marginBottom: SPACING.md },
+  title: { color: '#FFFFFF', fontSize: FONTS.xs, fontWeight: FONTS.black, letterSpacing: 1.2, marginBottom: SPACING.md },
+  imgPicker: { height: 180, borderRadius: RADIUS.lg, overflow: 'hidden', marginBottom: SPACING.md, backgroundColor: COLORS.bg3, borderWidth: 1, borderColor: COLORS.border1 },
   imgPreview: { width: '100%', height: '100%' },
   imgPlaceholder: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: SPACING.sm },
   imgIcon: { fontSize: 32 },
   imgHint: { color: COLORS.text1, fontSize: FONTS.sm, textAlign: 'center' },
-  textArea: {
-    backgroundColor: COLORS.bg3, borderRadius: RADIUS.md,
-    borderWidth: 1, borderColor: COLORS.border1,
-    padding: SPACING.md, color: COLORS.text0, fontSize: FONTS.sm,
-    minHeight: 80, textAlignVertical: 'top', marginBottom: SPACING.md,
-  },
-  btnRow:     { flexDirection: 'row', gap: SPACING.sm },
-  cancelBtn: {
-    flex: 1, padding: SPACING.md, borderRadius: RADIUS.md,
-    alignItems: 'center', backgroundColor: COLORS.bg3,
-    borderWidth: 1, borderColor: COLORS.border1,
-  },
-  cancelText: { color: COLORS.text1, fontWeight: FONTS.semi },
-  saveBtn: {
-    flex: 1, padding: SPACING.md, borderRadius: RADIUS.md,
-    alignItems: 'center', backgroundColor: COLORS.cyan,
-  },
-  saveBtnDisabled: { opacity: 0.4 },
-  saveText: { color: COLORS.textInvert, fontWeight: FONTS.black },
+  textArea: { backgroundColor: COLORS.bg3, borderRadius: RADIUS.md, borderWidth: 1, borderColor: COLORS.border1, padding: SPACING.md, color: COLORS.text0, fontSize: FONTS.sm, minHeight: 80, textAlignVertical: 'top', marginBottom: SPACING.md },
+  btnRow: { flexDirection: 'row', gap: SPACING.sm },
+  cancelBtn: { flex: 1, padding: SPACING.md, borderRadius: RADIUS.md, alignItems: 'center', backgroundColor: COLORS.bg4 },
+  cancelText: { color: COLORS.text1, fontSize: FONTS.sm, fontWeight: FONTS.bold },
+  confirmBtn: { flex: 1, padding: SPACING.md, borderRadius: RADIUS.md, alignItems: 'center', backgroundColor: '#FFFFFF' },
+  confirmText: { color: '#000000', fontSize: FONTS.sm, fontWeight: FONTS.black }
 });

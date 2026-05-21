@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "mobile_app",
-    "slug": "mobile_app",
+    "name": "App.Jeptahz",
+  "slug": "mobile_app",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -12,12 +12,9 @@
       "resizeMode": "contain",
       "backgroundColor": "#040907"
     },
-    "updates": {
-      "fallbackToCacheTimeout": 0,
-      "checkAutomatically": "ON_ERROR_RECOVERY"
-    },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.jeptah_ildefonso.mobile_app"
     },
     "android": {
       "adaptiveIcon": {
@@ -26,9 +23,6 @@
       },
       "edgeToEdgeEnabled": true,
       "package": "com.jeptah_ildefonso.mobile_app"
-    },
-    "web": {
-      "favicon": "./assets/favicon.png"
     },
     "extra": {
       "eas": {
